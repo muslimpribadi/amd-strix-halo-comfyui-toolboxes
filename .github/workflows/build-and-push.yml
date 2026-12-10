@@ -91,16 +91,40 @@ jobs:
       - name: Update README Badge
         if: steps.check_ghcr.outputs.build_needed == 'true'
         run: |
-          # Retrieve layer size sum from image manifest in GHCR
-          SIZE_BYTES=$(docker manifest inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest | jq '[.layers[].size] | add')
-          SIZE_GB=$(echo "$SIZE_BYTES" | awk '{print int(($1 / 1024 / 1024 / 1024) + 0.5)"GB"}')
+          IMAGE_REF="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
+          RAW_MANIFEST=$(docker manifest inspect "$IMAGE_REF")
 
+          # If a manifest list/index is returned, pick the linux/amd64 manifest (or first entry)
+          MANIFEST_JSON=$(echo "$RAW_MANIFEST" | jq -c '
+            if .manifests then
+              (.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")) // .manifests[0]
+              | .digest as $d
+              | null
+            else
+              .
+            end
+          ')
+
+          if echo "$RAW_MANIFEST" | jq -e '.manifests' >/dev/null 2>&1; then
+            DIGEST=$(echo "$RAW_MANIFEST" | jq -r '
+              (.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64").digest)
+              // .manifests[0].digest
+            ')
+            BASE_REPO="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+            MANIFEST_JSON=$(docker manifest inspect "${BASE_REPO}@${DIGEST}")
+          fi
+
+          SIZE_BYTES=$(echo "$MANIFEST_JSON" | jq -r '[.layers[]?.size // 0] | add')
+          if [ -z "$SIZE_BYTES" ] || [ "$SIZE_BYTES" -le 0 ]; then
+            echo "Warning: Could not determine layer sizes from manifest; skipping badge update."
+            exit 0
+          fi
+
+          SIZE_GB=$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%dGB", int((b / 1024 / 1024 / 1024) + 0.5) }')
           echo "Calculated GHCR image size: $SIZE_GB"
 
-          # Replace the github-ghcr-size-shield reference link in README.md
           sed -i "s|\[github-ghcr-size-shield\]: .*|\[github-ghcr-size-shield\]: https://img.shields.io/badge/GHCR%20Size-${SIZE_GB}-blue|g" README.md
 
-          # Commit updated README.md back to repository
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add README.md
