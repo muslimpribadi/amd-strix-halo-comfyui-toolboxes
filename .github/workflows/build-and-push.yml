@@ -59,7 +59,7 @@ jobs:
 
       - name: Checkout repository
         if: steps.check_ghcr.outputs.build_needed == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
 
       - name: Log in to GHCR
         if: steps.check_ghcr.outputs.build_needed == 'true'
