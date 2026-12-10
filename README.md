@@ -1,3 +1,86 @@
+<div align="center">
+
+  # ComfyUI AMD Strix Halo
+  [![][github-action-shield]][github-action-link] [![][github-upstream-shield]][github-upstream-link]
+
+  [![][github-ghcr-shield]][github-ghcr-link] [![][github-ghcr-tag-shield]][github-ghcr-link] [![][github-ghcr-size-shield]][github-ghcr-link]
+  <br>
+  [![][github-ghcr-downloads-shield]][github-ghcr-link]
+  
+</div>
+
+> [!NOTE] 
+> - I use this repo for my `podman auto-update` pipeline gfx1151 stack workstation, feel free to use without any guarantee.
+> - **Automated CI/CD**: Syncs with the upstream ComfyUI project and automatically publishes to GHCR upon new releases.
+> - **Multi-build**: for leaner image.
+> - Include **Flux1 Schnell 4 steps** additional workflow.
+
+Production ready GHCR images, use `latest` tag for the updated version, pull the image by `docker` or `podman`:
+
+```shell
+podman pull ghcr.io/muslimpribadi/amd-strix-halo-comfyui-toolboxes:latest
+```
+
+| GHCR Packages | Dockerfile |
+| --- | --- |
+| *Latest ComfyUI + ROCm 7.14 with `pytorch 2.11` (0% CPU after task)* | [`Dockerfile.rocm7.14`](https://github.com/muslimpribadi/amd-strix-halo-comfyui-toolboxes/blob/main/Dockerfile.rocm7.14) |
+
+*See [benchmark](https://github.com/muslimpribadi/amd-strix-halo-comfyui-toolboxes/tree/main/benchmark) for results from different PyTorch+RoCm images build.<br>For other version, use the dockerfile available and build locally.*
+
+## 1. Download the Models
+
+```shell
+podman run --rm -it \
+  --name comfyui-model-downloader \
+  --device /dev/kfd --device /dev/dri \
+  --group-add video --group-add render \
+  --security-opt label=disable \
+  --security-opt seccomp=unconfined \
+  -v /mnt/comfyui/root:/root/:Z,U \
+  -w /opt \
+  ghcr.io/muslimpribadi/amd-strix-halo-comfyui-toolboxes:latest \
+  /bin/bash -c ". /opt/set_extra_paths.sh && python /opt/model_manager.py"
+```
+
+Mount `/mnt/comfyui/root/` from your host so you don't have to download again on every container restart. The models download folder on your container in `/root/comfy-models/`.
+
+> [!TIP]
+> Use your `HF_TOKEN` for faster download.
+
+## 2. Run the ComfyUI server
+
+```shell
+podman run -d \
+  --name comfyui-rocm \
+  -p 127.0.0.1:8188:8188 \
+  --device /dev/kfd --device /dev/dri \
+  --group-add video --group-add render \
+  --shm-size 16gb \
+  --security-opt label=disable \
+  --security-opt seccomp=unconfined \
+  -v /mnt/comfyui/root:/root/:Z,U \
+  -w /opt/ComfyUI \
+  ghcr.io/muslimpribadi/amd-strix-halo-comfyui-toolboxes:latest \
+  /bin/bash -c ". /opt/set_extra_paths.sh && exec python main.py --listen 0.0.0.0 --disable-mmap --bf16-vae --cache-none --enable-manager"
+```
+
+Open `http://127.0.0.1:8188` in your browser to start using ComfyUI.
+
+[github-action-shield]: https://github.com/muslimpribadi/amd-strix-halo-comfyui-toolboxes/actions/workflows/build-and-push.yml/badge.svg
+[github-action-link]: https://github.com/muslimpribadi/amd-strix-halo-comfyui-toolboxes/actions
+[github-upstream-shield]: https://img.shields.io/badge/Upstream-ComfyUI-yellow?logo=github
+[github-upstream-link]: https://github.com/Comfy-Org/ComfyUI
+[github-ghcr-shield]: https://img.shields.io/badge/GHCR-Ready-blue?logo=docker
+[github-ghcr-link]: https://github.com/muslimpribadi/amd-strix-halo-comfyui-toolboxes/pkgs/container/amd-strix-halo-comfyui-toolboxes
+[github-ghcr-tag-shield]: https://ghcr-badge.egpl.dev/muslimpribadi/amd-strix-halo-comfyui-toolboxes/latest_tag?trim=major&label=latest
+[github-ghcr-size-shield]: https://img.shields.io/badge/GHCR%20Size-3GB-blue
+[github-ghcr-downloads-shield]: https://ghcr-badge.elias.eu.org/shield/muslimpribadi/amd-strix-halo-comfyui-toolboxes
+
+---
+
+<details>
+  <summary> <h3>Original README from kyuz0/amd-strix-halo-comfyui-toolboxes</h3> </summary>
+
 # AMD Ryzen AI Max “Strix Halo” (64GB-128GB) — ComfyUI Toolbox
 
 A pre-configured ComfyUI container with a full ROCm environment and validated image and video workflows for **AMD Ryzen AI Max “Strix Halo”** systems (`gfx1151`, 64–128 GB).
@@ -52,6 +135,7 @@ The repository comes with a collection of ComfyUI workflows bundled into the ima
 | **Qwen Image** | T2I | Qwen Image 2512 in BF16, FP8, and GGUF Q4_K_M, with optional 4-step Lightning LoRA. |
 | **Qwen Image Edit** | Image Editing | Qwen Image Edit 2511 in BF16, FP8, and GGUF Q4_K_M, with 4/20-step workflows. |
 | **Wan 2.2** | I2V / T2V | 14B model with 4-step Lightning LoRA. |
+| **Flux1 Schnell** | T2I | 12B model generate high-quality images in only 1 to 4 steps |
 
 The GGUF workflows use [`kyuz0/ComfyUI-GGUF-H3`](https://github.com/kyuz0/ComfyUI-GGUF-H3), based on `molbal/ComfyUI-GGUF` with support for Unsloth's metadata-free MiniMax-H3 text encoders. The Qwen GGUF downloader includes the matching Qwen2.5-VL text encoder and vision projector; the MiniMax-H3 downloader uses Unsloth's Q2 low-memory model pair; and LTX-2.3 uses Unsloth's Q6_K diffusion models with its matching Gemma encoder, connector, projector, and VAEs. These workflows are currently part of the development channel pending hardware validation.
 
@@ -192,3 +276,49 @@ To publish collected performance logs as a GitHub Release (for tracking historic
       --title "Performance Logs $(date +%Y-%m-%d)" \
       --notes "Logs collected on Strix Halo for kernel analysis."
     ```
+<<<<<<< HEAD
+=======
+
+---
+
+## 6. Host Configuration
+
+This should work on any Strix Halo. For a complete list of available hardware, see: [Strix Halo Hardware Database](https://strixhalo-homelab.d7.wtf/Hardware)
+
+### 6.1 Test Configuration
+
+|                    |                                               |
+| ------------------ | --------------------------------------------- |
+| **Test Machine**   | Framework Desktop                             |
+| **CPU**            | Ryzen AI MAX+ 395 "Strix Halo"                |
+| **System Memory**  | 128 GB RAM                                    |
+| **GPU Memory**     | 512 MB allocated in BIOS                      |
+| **Host OS**        | Fedora 43                                     |
+| **Host OS**        | 6.18.4-100.fc43.x86\_64                       |
+| **Linux firmware** | 20251111                                      |
+
+### 6.2 Kernel Parameters (tested on Fedora 42)
+
+Add these boot parameters to enable unified memory while reserving a minimum of 4 GiB for the OS (max 124 GiB for iGPU):
+
+`amd_iommu=off amdgpu.gttsize=126976 ttm.pages_limit=32505856`
+
+| Parameter                   | Purpose                                                                                    |
+|-----------------------------|--------------------------------------------------------------------------------------------|
+| `amd_iommu=off`             | Disables IOMMU for lower latency                                                           |
+| `amdgpu.gttsize=126976`     | Caps GPU unified memory to 124 GiB; 126976 MiB ÷ 1024 = 124 GiB                            |
+| `ttm.pages_limit=32505856`  | Caps pinned memory to 124 GiB; 32505856 × 4 KiB = 126976 MiB = 124 GiB                     |
+
+Source: [Reddit Comment](https://www.reddit.com/r/LocalLLaMA/comments/1m9wcdc/comment/n5gf53d/)
+
+
+**Apply the changes:**
+
+```bash
+# Edit /etc/default/grub to add parameters to GRUB_CMDLINE_LINUX
+sudo grub2-mkconfig -o /boot/grub2/grub.cfg
+sudo reboot
+```
+
+</details>
+>>>>>>> origin/feat/rocm7.14
